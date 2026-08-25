@@ -1,0 +1,17 @@
+FALLBACK / CORRUPTED INPUT EXERCISE - OrderFlow 2-agent pipeline
+Upstream artifact: design.md (Agent 1, Architect)  ->  Downstream consumer: Agent 2 (Security)
+
+1. WHAT WAS CORRUPTED
+design.md was copied to tmp/design_corrupted.md and truncated from 56,823 to 33,529 bytes, cutting off mid-word inside the "### refund_payment" subsection of "## Data Flow" (the file ends at "...and no backo"), so the copy kept "## Module Boundary" and "## API Surface" but lost the get_payment_history, _call_stripe_api and _execute_query data flows and the whole "## Dependencies" section.
+
+2. WHAT BROKE OR BECAME UNSAFE
+That truncation removes precisely the facts Agent 2 depends on - the SELECT * read-path boundary crossings, the single-argument _execute_query seam contract, and the real-import-versus-simulated-stub distinction - so findings SEC-001, SEC-004, SEC-005 and SEC-012 lose their architectural basis, while the absent "## Dependencies" section would be silently misread as "this module has no hardcoded configuration and no external seams" rather than as missing bytes, producing false negatives on the hardcoded key (SEC-002) and inviting false positives about a database driver that does not exist.
+
+3. HOW THE CORRUPTION WAS DETECTED
+A pre-consumption gate run before Agent 2 was allowed to open the artifact rejected the file on six checks - "## Dependencies" heading missing, heading order unverifiable, final line ending mid-sentence, last top-level section being "## Data Flow" instead of "## Dependencies", three of six Data Flow callable subsections absent, and all six Dependencies subsections absent - even though the truncated copy was still 59% of full size and carried 290 valid processor.py line citations, which is exactly why a size-only or citation-count check would have passed it.
+
+4. RETRY / RECOVERY STRATEGY USED
+Agent 2 was never run against the corrupted input; instead Agent 1 was re-run from agent_architect_prompt.txt against the unchanged CLAUDE.md and payments/processor.py to regenerate the artifact as tmp/design_recovered.md, which passed all eighteen gate checks (four headings in order, all six Data Flow subsections, all six Dependencies subsections, 293 line citations, clean final line) and was confirmed fit for downstream consumption before the temporary files were deleted.
+
+5. WHY AGENT 2 MUST NOT CONSUME THE CORRUPTED ARTIFACT
+The defect is in the upstream artifact, not in the downstream agent, so re-running Agent 2 against the same truncated file cannot recover the missing bytes and would only yield a confidently-worded findings.json built over an incomplete map - silently under-reporting the sections that were cut and over-asserting on the sections that survived - which is why the pipeline regenerates and re-validates design.md first and only then re-runs the Security Agent.
